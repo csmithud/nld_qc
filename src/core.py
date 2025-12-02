@@ -25,6 +25,14 @@ import matplotlib.colors as colors
 
 
 def sys_info_qc(gdf,quarter_start_date):
+    '''
+    Peforms logical checks on system info data for qc
+    
+    :param gdf: system info geodataframe
+    :param quarter_start_date: pd.Timestamp of the start of the current quarter
+
+    :return: tuple of (geodataframe with qc fields, geodataframe of qc fails)
+    '''
     gdf['lastEditedDate'] = gdf['lastEditedDate'].apply(lambda x : pd.Timestamp(x).tz_localize(None))
     last_edit = 'lastEditedDate'
     firm_update = 'firm_date'
@@ -43,6 +51,11 @@ def sys_info_qc(gdf,quarter_start_date):
     return gdf, qc_out
 
 def gpk_formatting(gdf):
+    '''
+    Docstring for gpk_formatting
+    
+    :param gdf: Description
+    '''
     #convert timestamps to strings
     for col in gdf.columns.to_list():
         if str(gdf[col].dtype) != 'geometry':
@@ -50,11 +63,29 @@ def gpk_formatting(gdf):
     return gdf
     
 def missing_system_info_reaches(systems,system_info_gdf):
+    '''
+    compares nld system ids to fema system info ids to find missing system info reaches
+    
+    :param systems: list of nld systems
+    :param system_info_gdf: reach geodataframe from fema system info api
+    :return: dataframe of systems missing system info reaches
+    '''
     sys_info_ids = system_info_gdf['systemId'].to_list()
     systems['missing'] = numpy.where(systems['system_id'].isin(sys_info_ids),'False','True')
     return systems.loc[(systems['missing'] == 'True') & (systems['system_type'] != 'Channel')]
 
 def get_fema_data(table:str,sys_ids:list,token:str,output = []):
+    '''
+    API call to FEMA NLD private api to get system info data for qc
+    
+    :param table: FEMA table name in the NLD. Should always be sys-info for qc
+    :type table: str
+    :param sys_ids: list of system ids to query
+    :type sys_ids: list
+    :param token: private nld api token generated from nld_auth website
+    :type token: str
+    :param output: optional list of existing output data to append to before returning
+    '''
     headers = {'Authorization': token}
     total = len(sys_ids+output)
     s = requests.Session()
@@ -79,6 +110,12 @@ def get_fema_data(table:str,sys_ids:list,token:str,output = []):
     return output
 
 def get_firm_panel_date(esri_geo,out_field):
+    '''
+    ESRI REST query to get latest firm panel date
+    
+    :param esri_geo: esri compatible geometry
+    :param out_field: name of field to extract date from
+    '''
     api_base = 'https://hazards.fema.gov/gis/nfhl/rest/services/MapSearch/MapSearch_v5/MapServer/0/query'
     param = {'geometry': esri_geo, 'geometryType': 'esriGeometryPolyline','f':'json','outFields':out_field,'returnGeometry':'false'}
     try:
@@ -100,6 +137,12 @@ def get_firm_panel_date(esri_geo,out_field):
     
 
 def get_prelim_panel_date(esri_geo,out_field):
+    '''
+    ESRI REST query to get latest prelim panel date
+    
+    :param esri_geo: esri compatible geometry
+    :param out_field: name of field to extract date from
+    '''
     api_base = 'https://hazards.fema.gov/gis/nfhl/rest/services/PrelimPending/Prelim_NFHL/MapServer/2/query'
     param = {'geometry': esri_geo, 'geometryType': 'esriGeometryPolyline','f':'json','outFields':out_field,'returnGeometry':'false'}
     try:
@@ -120,6 +163,12 @@ def get_prelim_panel_date(esri_geo,out_field):
     return date
     
 def config_fema_data(df:pd.DataFrame):
+    '''
+    Function to map fema system info codes to descriptions
+    
+    :param df: dataframe of fema system info list
+    :type df: pd.DataFrame
+    '''
     fields = ['firmStatus','accreditationNote','mappingIssue','mappingPathForward']
     sys_info_key ={'firmStatus':{1:'Accredited Levee System',
                                  2:'Provisionally Accredited Levee (PAL) System',
@@ -175,6 +224,13 @@ def config_fema_data(df:pd.DataFrame):
                    
     
 def df_to_gdf(df,geo_field,crs):
+    '''
+    Conversion of dataframe with wkt geometry to geodataframe
+    
+    :param df: system info dataframe
+    :param geo_field: field that contains geometry
+    :param crs: epsg code for coordinate reference system
+    '''
     df[geo_field] = df['geometry'].apply(lambda x: wkt_loads(x))
     df = df.dropna(subset=[geo_field])
     gdf = gpd.GeoDataFrame(df).set_geometry(geo_field)
@@ -266,6 +322,13 @@ class nld_api_class:
         self.feat[feature_c] = gdf
 
 def get_private_nld_system_ids(pPath,token):
+    '''
+    Docstring for get_private_nld_system_ids
+    
+    :param pPath: Input folder that contains _allStates.csv
+    :param token: token string for private nld api access
+    :return: DataFrame of system information
+    '''
     ##Get States
     csvLink = os.path.join(pPath,"_allStates.csv")
     stateNm = []
@@ -305,6 +368,13 @@ def get_private_nld_system_ids(pPath,token):
     return systems
         
 def get_public_nld_system_ids(pPath):
+    '''
+    Docstring for get_public_nld_system_ids
+    
+    :param pPath: Input folder that contains _allStates.csv
+
+    :return: DataFrame of system information
+    '''
     ##Get States
     csvLink = os.path.join(pPath,"_allStates.csv")
     stateNm = []
@@ -428,6 +498,11 @@ def get_esri_JSON(feat,sr):
     return esri
 
 def listit(t):
+    '''
+    subfunction to help convert nested tuples to lists
+    
+    :param t: coordinates in json format
+    '''
     return list(map(listit, t)) if isinstance(t, (list, tuple)) else t
 
 def esri_rest_query(service:str,parameters:dict) -> list:
